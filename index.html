@@ -90,83 +90,85 @@
       }
 
       createCandles(candleCount);
+// === Microphone / Blow Detection ===
+async function startMicDetection() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
 
-      // === Microphone / Blow Detection ===
-      async function startMicDetection() {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({
-            audio: true,
-          });
-          const audioContext = new (window.AudioContext ||
-            window.webkitAudioContext)();
-          const source = audioContext.createMediaStreamSource(stream);
-          const analyser = audioContext.createAnalyser();
-          analyser.fftSize = 512;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const audioContext = new AudioCtx();
 
-          source.connect(analyser);
+    const source = audioContext.createMediaStreamSource(stream);
+    const analyser = audioContext.createAnalyser();
 
-          const dataArray = new Uint8Array(analyser.frequencyBinCount);
+    analyser.fftSize = 1024;
+    source.connect(analyser);
 
-          let blown = false;
+    const buffer = new Uint8Array(analyser.fftSize);
 
-          function detectBlow() {
-            analyser.getByteFrequencyData(dataArray);
+    let blown = false;
+    let blowFrames = 0;
 
-            let highFreqSum = 0;
-            let lowFreqSum = 0;
+    function detectBlow() {
+      analyser.getByteTimeDomainData(buffer);
 
-            const midpoint = dataArray.length / 2;
+      let sum = 0;
+      for (let i = 0; i < buffer.length; i++) {
+        const value = (buffer[i] - 128) / 128;
+        sum += value * value;
+      }
 
-            for (let i = 0; i < dataArray.length; i++) {
-              if (i < midpoint) {
-                lowFreqSum += dataArray[i];
-              } else {
-                highFreqSum += dataArray[i];
-              }
-            }
+      const rms = Math.sqrt(sum / buffer.length);
+      const BLOW_THRESHOLD = 0.15;
 
-            const highAvg = highFreqSum / (dataArray.length / 2);
-            const lowAvg = lowFreqSum / (dataArray.length / 2);
+      if (rms > BLOW_THRESHOLD) {
+        blowFrames++;
 
-            const ratio = highAvg / (lowAvg + 1);
-
-            const BLOW_RATIO_THRESHOLD = 0.5;
-
-            if (ratio > BLOW_RATIO_THRESHOLD && !blown) {
-              blown = true;
-              blowOutCandles();
-            }
-
-            requestAnimationFrame(detectBlow);
-          }
-
-          detectBlow();
-        } catch (err) {
-          console.error("Mic access error:", err);
+        if (blowFrames > 5 && !blown) {
+          blown = true;
+          blowOutCandles();
         }
+      } else {
+        blowFrames = 0;
       }
 
-      function blowOutCandles() {
-        const candles = document.querySelectorAll(".candle");
-        candles.forEach((candle) => {
-          const delay = Math.random() * 1000;
-          setTimeout(() => {
-            colors.forEach((color) => {
-              if (candle.classList.contains(color)) {
-                candle.classList.add("blown");
-              }
-            });
-          }, delay);
-        });
+      requestAnimationFrame(detectBlow);
+    }
 
-        // Update subTitle after short delay
-        setTimeout(() => {
-          const subTitle = document.getElementById("subTitle");
-          subTitle.textContent = `Yayy! Wishing you the happiest birthday ever!! 🎉`;
-        }, 1200);
-      }
+    detectBlow();
+  } catch (err) {
+    console.error("Mic access error:", err);
+  }
+}
 
-      startMicDetection();
+// === Combined Candle + Subtitle Logic ===
+function blowOutCandles() {
+  const candles = document.querySelectorAll(".candle");
+
+  candles.forEach((candle) => {
+    const delay = Math.random() * 1000;
+
+    setTimeout(() => {
+      colors.forEach((color) => {
+        if (candle.classList.contains(color)) {
+          candle.classList.add("blown");
+        }
+      });
+    }, delay);
+  });
+
+  // Update subtitle after candles start blowing
+  setTimeout(() => {
+    const subTitle = document.getElementById("subTitle");
+    if (subTitle) {
+      subTitle.textContent = "Yayy! Wishing you the happiest birthday ever!! 🎉";
+    }
+  }, 1200);
+}
+
+// Start listening
+startMicDetection();
+
     </script>
   </body>
 </html>
